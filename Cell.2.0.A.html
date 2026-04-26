@@ -1,0 +1,187 @@
+<!-- ********************************************************************************** -->
+<!-- ================================================================================== -->
+<!--                              作者：CSDXJL                                          -->
+<!--                              版权：Cell 项目非正式版权 © 2026                 		  -->
+<!--                              版本：Cell.2.0.A			                              -->
+<!-- ================================================================================== -->
+<!-- ********************************************************************************** -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=0">
+	<link rel="shortcut icon" href="7.ico" type="image/x-icon">
+	<title>7</title>
+	<style>
+		* {
+			padding: 0;
+			margin: 0;
+			box-sizing: border-box;
+		}
+
+		html,
+		body {
+			background: #000;
+			height: 100vh;
+			width: 100vw;
+			overflow: hidden;
+			position: fixed;
+			touch-action: none;
+			overscroll-behavior: none;
+			user-select: none;
+			-webkit-user-drag: none;
+			-webkit-touch-callout: none;
+		}
+
+		canvas {
+			position: fixed;
+			left: 0;
+			top: 0;
+			width: 100vw;
+			height: 100vh;
+			display: block;
+		}
+	</style>
+</head>
+
+<body draggable="false">
+	<canvas id="canvas"></canvas>
+</body>
+<script>
+
+	//canvas
+	const canvas = document.getElementById('canvas');
+	let w = Math.floor(window.innerWidth);
+	let h = Math.floor(window.innerHeight);
+	w = w - (w % 4);
+	h = h;
+	canvas.width = w;
+	canvas.height = h;
+	const gl = canvas.getContext('webgl');
+
+	//初始化
+	const width = canvas.width;
+	const height = canvas.height;
+
+	const unit8ArrSize = width * height;
+	let current = new Uint8Array(unit8ArrSize);
+	let next = new Uint8Array(unit8ArrSize);
+
+	//清空数组
+	function generate() {
+		current.fill(0);
+		next.fill(0);
+	}
+	generate();
+
+	//清屏
+	gl.clearColor(0, 0, 0, 1);
+
+	//顶点数据
+	const vertices = new Float32Array([
+		-1, -1, 0, 0,
+		1, -1, 1, 0,
+		-1, 1, 0, 1,
+		-1, 1, 0, 1,
+		1, -1, 1, 0,
+		1, 1, 1, 1
+	]);
+
+	//缓冲区
+	const buffer = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+	gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+
+	//着色器
+	const vsSource = `
+			attribute vec2 aPos;
+			attribute vec2 aUV;
+			varying vec2 vUV;
+
+			void main() {
+  				gl_Position = vec4(aPos, 0.0, 1.0);
+  				vUV = aUV;
+			}
+		`;
+	const fsSource = `
+			precision mediump float;
+			uniform sampler2D uTexture;
+			varying vec2 vUV;
+
+			void main() {
+  				gl_FragColor = texture2D(uTexture, vUV);
+			}
+		`;
+
+	//编译着色器
+	function createShader(gl, type, source) {
+		const shader = gl.createShader(type);
+		gl.shaderSource(shader, source);
+		gl.compileShader(shader);
+		return shader;
+	}
+
+	const vs = createShader(gl, gl.VERTEX_SHADER, vsSource);
+	const fs = createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+
+	const program = gl.createProgram();
+	gl.attachShader(program, vs);
+	gl.attachShader(program, fs);
+	gl.linkProgram(program);
+	gl.useProgram(program);
+
+	//读取
+	const aPos = gl.getAttribLocation(program, "aPos");
+	gl.enableVertexAttribArray(aPos);
+	gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0);
+	const aUV = gl.getAttribLocation(program, "aUV");
+	gl.enableVertexAttribArray(aUV);
+	gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 16, 8);
+
+	//纹理
+	const texture = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, texture);
+
+	//像素风格
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+	//包裹参数
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+	//翻转y轴
+	gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+	//绘制
+	function drawborder() {
+
+		//清屏
+		gl.clear(gl.COLOR_BUFFER_BIT);
+
+		//修改
+
+
+		//上传
+		gl.texImage2D(
+			gl.TEXTURE_2D, 0, gl.LUMINANCE,
+			width, height, 0,
+			gl.LUMINANCE, gl.UNSIGNED_BYTE, current
+		);
+
+		//绑定
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		const texLoc = gl.getUniformLocation(program, "uTexture");
+		gl.uniform1i(texLoc, 0);
+
+		//绘制
+		gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+	}
+	drawborder();
+
+</script>
+
+</html>

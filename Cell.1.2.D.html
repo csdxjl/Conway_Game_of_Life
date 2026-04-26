@@ -1,0 +1,317 @@
+<!-- ********************************************************************************** -->
+<!-- ================================================================================== -->
+<!--                              作者：CSDXJL                                          -->
+<!--                              版权：Cell 项目非正式版权 © 2026                 		  -->
+<!--                              版本：Cell.1.2.D			                              -->
+<!-- ================================================================================== -->
+<!-- ********************************************************************************** -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0;user-scalable=0;">
+	<link rel="shortcut icon" href="7.ico" type="image/x-icon">
+	<title>7</title>
+	<style>
+		:root {
+			--size: 10px;
+		}
+
+		* {
+			padding: 0;
+			margin: 0;
+			box-sizing: border-box;
+		}
+
+		html,
+		body {
+			background: #000;
+			height: 100vh;
+			width: 100vw;
+			overflow: hidden;
+			position: fixed;
+			touch-action: none;
+			overscroll-behavior: none;
+			user-select: none;
+			-webkit-user-drag: none;
+			-webkit-touch-callout: none;
+		}
+
+		#display {
+			height: 100%;
+			width: 100%;
+			display: flex;
+			justify-content: flex-start;
+			align-items: flex-start;
+			align-content: flex-start;
+			flex-wrap: wrap;
+			padding-top: 10px;
+		}
+
+		.cell.nothing {
+			background-color: #000000;
+			height: var(--size);
+			width: var(--size);
+			position: relative;
+			border: 1px solid #002323;
+		}
+
+		.cell.active {
+			height: var(--size);
+			width: var(--size);
+			position: relative;
+			background: #ffffff;
+			border: 1px solid #002323;
+		}
+
+		#tips {
+			position: fixed;
+			top: 10px;
+			left: 50%;
+			transform: translateX(-50%);
+			padding: 6px 14px;
+			background: #111;
+			color: #0ff;
+			border: 1px solid #008888;
+			font-size: 12px;
+			border-radius: 4px;
+			z-index: 999;
+			user-select: none;
+			opacity: 0.8;
+		}
+
+		#tips .close {
+			margin-left: 10px;
+			color: #fff;
+			cursor: pointer;
+		}
+
+		#tips .close:hover {
+			color: #f33;
+		}
+	</style>
+</head>
+
+<body draggable="false">
+	<div id="display"></div>
+	<div id="tips">
+		<h2> 康威生命游戏是英国数学家约翰・康威发明的零玩家细胞自动机，它仅依靠 4 条简单规则，就能让细胞自主演化出复杂、类似生命的动态图案。</h2>
+		<pre style="font-size: larger;">
+1.存活：活细胞周围有 2~3 个 活邻居，继续存活
+2.死亡：活细胞周围少于 2 个（孤独）或多于 3 个（拥挤），死亡
+3.诞生：死细胞周围正好 3 个活邻居，复活成为活细胞
+4.边界：细胞只受8 个相邻格子（上下左右 + 四个斜角）影响
+		</pre>
+		<i style="font-size: smaller;">空格：开始/暂停 | ↑↓：速度 | C：清空 | 7：随机77个 | X:关闭/打开提示 | P:笔/橡皮擦</i>
+
+	</div>
+</body>
+<script>
+	//define area
+
+	let width, height, allcells;
+	let timer = null;
+	const root = document.documentElement;
+	const boxsize = parseInt(getComputedStyle(root).getPropertyValue('--size').trim());
+	let pace = 500;
+	const display = document.getElementById('display');
+	let alivecount = 0;
+	let cgrid = [];
+	let ngrid = [];
+	let isdraw = false;
+	let ispen = true;
+
+	//function area
+
+	function generate() {
+		display.innerHTML = '';
+
+		width = Math.floor(window.innerWidth / boxsize);
+		height = Math.floor((window.innerHeight - 10) / boxsize);
+
+		let frag = document.createDocumentFragment();
+		for (let i = 1; i <= width * height; i++) {
+			const thiselement = document.createElement('div');
+			thiselement.classList.add('cell', 'nothing');
+			thiselement.dataset.x = (i % width || width) - 1;
+			thiselement.dataset.y = (Math.floor(((i - 1) / width) + 1)) - 1;
+			frag.appendChild(thiselement);
+		}
+		display.appendChild(frag);
+		frag = null;
+
+		allcells = document.querySelectorAll('.cell');
+		for (let y = 0; y < height; y++) {
+			cgrid[y] = [];
+			ngrid[y] = [];
+			for (let x = 0; x < width; x++) {
+				cgrid[y][x] = false;
+				ngrid[y][x] = false;
+			}
+		}
+	}
+
+
+
+	function judge() {
+		allcells.forEach((e) => {
+			const x = parseInt(e.dataset.x);
+			const y = parseInt(e.dataset.y);
+			const activecount = count(x, y);
+			if (cgrid[y][x]) {
+				if (activecount < 2 || activecount > 3) {
+					ngrid[y][x] = false;
+				} else {
+					ngrid[y][x] = true;
+				}
+			} else {
+				if (activecount == 3) {
+					ngrid[y][x] = true;
+				} else {
+					ngrid[y][x] = false;
+				}
+			}
+		})
+		alivecount = 0;
+		allcells.forEach((e) => {
+			const x = parseInt(e.dataset.x);
+			const y = parseInt(e.dataset.y);
+			cgrid[y][x] = ngrid[y][x];
+			if (ngrid[y][x]) {
+				e.classList.replace('nothing', 'active');
+				alivecount++;
+			} else {
+				e.classList.replace('active', 'nothing');
+			}
+		})
+		if (alivecount === 0) {
+			clearInterval(timer);
+			timer = null;
+		}
+	}
+
+	function count(x, y) {
+		let count = 0;
+		for (let i = y - 1; i <= y + 1; i++) {
+			for (let j = x - 1; j <= x + 1; j++) {
+				if (i >= 0 && i < height && j >= 0 && j < width) {
+					if (!(i == y && j == x)) {
+						if (cgrid[i][j]) {
+							count++;
+						}
+					}
+				}
+
+			}
+		}
+		return count;
+	}
+
+	generate();
+
+
+	//event area
+
+	document.addEventListener('touchstart', (e) => {
+		e.preventDefault();
+		isdraw = true;
+		//if (isdraw && e.target.classList.contains('cell')) {
+		//	if (ispen) {
+		//		if (!e.target.classList.contains('active')) {
+		//			e.target.classList.replace('nothing', 'active');
+		//			cgrid[e.target.dataset.y][e.target.dataset.x] = true;
+		//		}
+		//	} else {
+		//		if (e.target.classList.contains('active')) {
+		//			e.target.classList.replace('active', 'nothing');
+		//			cgrid[e.target.dataset.y][e.target.dataset.x] = false;
+		//		}
+		//	}
+		//}
+
+	})
+
+	document.addEventListener('touchmove', (e) => {
+		if (isdraw && e.target.classList.contains('cell')) {
+			if (ispen) {
+				if (!e.target.classList.contains('active')) {
+					e.target.classList.replace('nothing', 'active');
+					cgrid[e.target.dataset.y][e.target.dataset.x] = true;
+				}
+			} else {
+				if (e.target.classList.contains('active')) {
+					e.target.classList.replace('active', 'nothing');
+					cgrid[e.target.dataset.y][e.target.dataset.x] = false;
+				}
+			}
+		}
+	})
+
+	document.addEventListener('touchend', (e) => {
+		isdraw = false;
+	})
+
+
+	document.addEventListener('keydown', (e) => {
+		if (e.keyCode == 32) {
+			e.preventDefault();
+			if (!timer) {
+				timer = setInterval(judge, pace);
+			} else {
+				clearInterval(timer);
+				timer = null;
+			}
+		}
+		if (e.keyCode == 55) {
+			e.preventDefault();
+			for (let i = 0; i < 77; i++) {
+				const randomx = Math.floor(Math.random() * width);
+				const randomy = Math.floor(Math.random() * height);
+				const cell = document.querySelector(`[data-x="${randomx}"][data-y="${randomy}"]`);
+				if (cell) {
+					cell.classList.replace('nothing', 'active');
+					cgrid[randomy][randomx] = true;
+				}
+			}
+		}
+		if (e.keyCode == 67) {
+			generate();
+		}
+		if (e.keyCode == 38) {
+			e.preventDefault();
+			if (pace > 200) {
+				pace -= 50;
+			}
+			clearInterval(timer);
+			timer = null;
+			timer = setInterval(judge, pace);
+			console.log(pace);
+		}
+		if (e.keyCode == 40) {
+			e.preventDefault();
+			pace += 50;
+			clearInterval(timer);
+			timer = null;
+			timer = setInterval(judge, pace);
+			console.log(pace);
+		}
+		if (e.keyCode == 88) {
+			if (document.getElementById('tips').style.display == 'none') {
+				document.getElementById('tips').style.display = 'block';
+			} else {
+				document.getElementById('tips').style.display = 'none';
+			}
+		}
+		if (e.keyCode == 80) {
+			ispen = !ispen;
+		}
+	})
+
+	//window.onscroll = function () {
+	//	window.scrollTo(0, 0);
+	//};
+
+</script>
+
+</html>

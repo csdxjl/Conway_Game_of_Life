@@ -1,0 +1,345 @@
+<!-- ********************************************************************************** -->
+<!-- ================================================================================== -->
+<!--                              作者：CSDXJL                                          -->
+<!--                              版权：Cell 项目非正式版权 © 2026                 		  -->
+<!--                              版本：Cell.1.1.A                                       -->
+<!-- ================================================================================== -->
+<!-- ********************************************************************************** -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link rel="shortcut icon" href="7.ico" type="image/x-icon">
+	<title>7</title>
+	<style>
+		:root{
+			--gap: 1px;
+			--size:10px;
+		}
+		* {
+			padding: 0;
+			margin: 0;
+			box-sizing: border-box;
+		}
+
+		body {
+			background: #000;
+			height: 100%;
+			width: 100%;
+		}
+
+		#display {
+			height: 100%;
+			width: 100%;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			gap:var(--gap);
+			flex-wrap: wrap;
+			padding-top: 10px;
+		}
+
+		.cell.nothing {
+			background-color: #1e173a;
+			height: var(--size);
+			width:  var(--size);
+			position: relative;
+			border-radius: 2px;
+			transform: translateZ(0);
+		}
+
+		.cell.nothing::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			border-radius: inherit;
+			padding: 1px;
+			background: linear-gradient(45deg, #56089a, #2f039d, #0345ae, #04588d);
+			mask: linear-gradient(#3d8888 0 0) content-box, linear-gradient(#67aabc 0 0);
+			-webkit-mask-composite: xor;
+			mask-composite: exclude;
+			opacity: 0.2;
+			pointer-events: none;
+		}
+
+		.cell.nothing::after {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			border-radius: inherit;
+			background: linear-gradient(135deg,
+					rgba(204, 245, 249, 0.1) 0%,
+					transparent 30%,
+					transparent 70%,
+					rgba(217, 240, 243, 0.1) 100%);
+			pointer-events: none;
+		}
+
+		.cell.active {
+			height:  var(--size);
+			width:  var(--size);
+			position: relative;
+			border-radius: 7px;
+			background: radial-gradient(circle 27px at center,
+					rgb(255, 140, 0),
+					transparent 77%);
+			transform: translateZ(0);
+		}
+
+		.cell.active::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			border-radius: inherit;
+			padding: 1px;
+			background: linear-gradient(45deg, #f08a8a, #ece2a9, #f6fe99, #daee91);
+			mask: linear-gradient(#f3f8c1 0 0) content-box, linear-gradient(#f4edc4 0 0);
+			-webkit-mask-composite: xor;
+			mask-composite: exclude;
+			opacity: 0.25;
+			pointer-events: none;
+		}
+
+		.cell.active::after {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			border-radius: inherit;
+			background: linear-gradient(135deg,
+					rgba(240, 201, 8, 0.1) 0%,
+					transparent 30%,
+					transparent 70%,
+					rgba(198, 237, 147, 0.1) 100%);
+			pointer-events: none;
+		}
+	</style>
+</head>
+
+<body>
+	<div id="display"></div>
+</body>
+<script>
+	//define area
+
+	let width, height, allcells;
+	let timer = null;
+	const boxsize = 10;
+	const gap = 1;
+	let pace = 700;
+	let alivecount = 0;
+	const display = document.getElementById('display');
+	let isDrawing = false;
+	let cgrid = [];
+	let ngrid = [];
+
+	//function area
+
+	function debounce(func, delay) {
+		let timer;
+		return (...args) => {
+			clearTimeout(timer);
+			timer = setTimeout(() => func.apply(this, args), delay);
+		};
+	}
+
+	function generate() {
+		display.innerHTML = '';
+
+		width = Math.floor(window.innerWidth / (boxsize + gap));
+		height = Math.floor((window.innerHeight - 10) / (boxsize + gap));
+
+		let frag = document.createDocumentFragment();
+		for (let i = 1; i <= width * height; i++) {
+			const thiselement = document.createElement('div');
+			thiselement.classList.add('cell', 'nothing');
+			thiselement.id = `(${i % width || width},${Math.floor(((i - 1) / width) + 1)})`;
+			thiselement.dataset.x = (i % width || width)-1;
+			thiselement.dataset.y = (Math.floor(((i - 1) / width) + 1))-1;
+			frag.appendChild(thiselement);
+		}
+		display.appendChild(frag);
+		frag = null;
+
+		allcells = document.querySelectorAll('.cell');
+		for (let y = 0; y < height; y++) {
+			cgrid[y] = [];
+			ngrid[y] = [];
+			for (let x = 0; x < width; x++) {
+				cgrid[y][x] = false;
+				ngrid[y][x] = false;
+			}
+		}
+	}
+
+	function birth(target) {
+		if (target.classList.contains('active')) {
+			target.classList.replace('active', 'nothing');
+			cgrid[target.dataset.y][target.dataset.x] = false;
+			alivecount--;
+		} else {
+			target.classList.replace('nothing', 'active');
+			cgrid[target.dataset.y][target.dataset.x] = true;
+			alivecount++;
+		}
+	}
+
+	function judge() {
+		allcells.forEach((e) => {
+			const x = parseInt(e.dataset.x);
+			const y = parseInt(e.dataset.y);
+			const activecount = count(x, y);
+			if (cgrid[y][x]) {
+				if (activecount < 2 || activecount > 3) {
+					ngrid[y][x] = false;
+				} else {
+					ngrid[y][x] = true;
+				}
+			} else {
+				if (activecount == 3) {
+					ngrid[y][x] = true;
+				} else {
+					ngrid[y][x] = false;
+				}
+			}
+		})
+		alivecount=0;
+		allcells.forEach((e) => {
+			const x = parseInt(e.dataset.x);
+			const y = parseInt(e.dataset.y);
+			cgrid[y][x] = ngrid[y][x];
+			if (ngrid[y][x]) {
+				e.classList.replace('nothing', 'active');
+				alivecount++;
+			} else {
+				e.classList.replace('active', 'nothing');
+				alivecount--;
+			}
+		})
+		if (alivecount === 0) {
+			clearInterval(timer);
+			timer = null;
+			document.body.style.boxShadow = 'none';
+		}
+	}
+
+	function count(x, y) {
+		let count = 0;
+		for (let i = y - 1; i <= y + 1; i++) {
+			for (let j = x - 1; j <= x + 1; j++) {
+				if (i >= 1 && i < height && j >= 1 && j < width) {
+					if (!(i == y && j == x)) {
+						if (cgrid[i][j]) {
+							count++;
+						}
+					}
+				}
+
+			}
+		}
+		return count;
+	}
+
+	generate();
+
+
+	//event area
+
+	document.addEventListener('visibilitychange', () => {
+		if (document.hidden) {
+			clearInterval(timer);
+		} else {
+			if (!timer) timer = setInterval(judge, pace);
+		}
+	});
+
+	document.addEventListener('mousedown', (e) => {
+		isDrawing = true;
+		const target = e.target;
+		if (target && target.classList.contains('cell')) {
+			birth(target);
+		}
+	})
+
+	document.addEventListener('mousemove', (e) => {
+
+		if (!isDrawing) return;
+		const target = e.target;
+		if (target?.classList.contains('cell')) {
+			birth(target);
+		}
+	});
+
+	document.addEventListener('mouseup', () => {
+		isDrawing = false;
+	});
+
+	document.addEventListener('keydown', (e) => {
+		if (e.keyCode == 32) {
+			e.preventDefault();
+			if (!timer) {
+				timer = setInterval(judge, pace);
+				document.body.style.boxShadow = 'inset 0 0 50px rgba(0,255,255,0.5)';
+			} else {
+				clearInterval(timer);
+				timer = null;
+				document.body.style.boxShadow = 'none';
+			}
+		}
+		if (e.code == 'Digit7') {
+			e.preventDefault();
+			const randomx = Math.floor(Math.random() * width) + 1;
+			const randomy = Math.floor(Math.random() * height) + 1;
+			const randomid = `(${randomx},${randomy})`;
+			const randomdom = document.getElementById(randomid);
+			if (!randomdom.classList.contains('active')) {
+				randomdom.classList.replace('nothing', 'active');
+				cgrid[randomy][randomx] = true;
+			}
+		}
+		if (e.code == 'KeyC') {
+			generate();
+			document.body.style.transition = 'background 0.3s';
+			document.body.style.backgroundColor = '#005269';
+			setTimeout(() => {
+				document.body.style.backgroundColor = '#000';
+			}, 700);
+		}
+		if (e.code == 'ArrowUp') {
+			e.preventDefault();
+			if (pace > 200) {
+				pace -= 50;
+			}
+			clearInterval(timer);
+			timer = null;
+			timer = setInterval(judge, pace);
+			console.log(pace);
+		}
+		if (e.code == 'ArrowDown') {
+			e.preventDefault();
+			pace += 50;
+			clearInterval(timer);
+			timer = null;
+			timer = setInterval(judge, pace);
+			console.log(pace);
+		}
+	})
+
+	document.addEventListener('resize', debounce(() => generate(), 200));
+
+</script>
+
+</html>
